@@ -1,5 +1,26 @@
-import type { ApiErrorCode, ApiErrorDetail, ApiResponse, HealthData } from '@multiwatch/shared';
+import type {
+  ApiErrorCode,
+  ApiErrorDetail,
+  ApiResponse,
+  ConnectedAccountSummary,
+  HealthData,
+  OAuthStartResponse,
+  TwitchUserProfile,
+} from '@multiwatch/shared';
 import { extensionEnv } from '../../config/env.js';
+
+export interface TwitchAuthAccountPayload {
+  account: ConnectedAccountSummary;
+  profile: TwitchUserProfile;
+}
+
+export type TwitchSessionStatusResponse =
+  | { status: 'pending' }
+  | {
+      status: 'completed';
+      account: ConnectedAccountSummary;
+      profile: TwitchUserProfile;
+    };
 
 export class ApiClientError extends Error {
   public readonly status: number;
@@ -57,6 +78,31 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
   return {
     getHealth: () => request<HealthData>('/health'),
+
+    startTwitchAuth: (userId?: string) => {
+      const query = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+      return request<OAuthStartResponse>(`/api/auth/twitch/start${query}`);
+    },
+
+    pollTwitchSession: (state: string) =>
+      request<TwitchSessionStatusResponse>(`/api/auth/twitch/session/${encodeURIComponent(state)}`),
+
+    getTwitchProfile: (userId: string) =>
+      request<TwitchAuthAccountPayload>('/api/auth/twitch/me', {
+        headers: { 'x-user-id': userId },
+      }),
+
+    refreshTwitchToken: (userId: string) =>
+      request<{ account: ConnectedAccountSummary }>('/api/auth/twitch/refresh', {
+        method: 'POST',
+        headers: { 'x-user-id': userId },
+      }),
+
+    disconnectTwitch: (userId: string) =>
+      request<{ disconnected: true; platform: 'twitch' }>('/api/auth/twitch/disconnect', {
+        method: 'DELETE',
+        headers: { 'x-user-id': userId },
+      }),
   };
 }
 

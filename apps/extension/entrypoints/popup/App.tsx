@@ -1,4 +1,5 @@
 import { PlatformBadge } from '../../components/PlatformBadge.js';
+import { TwitchConnectionCard } from '../../features/auth/index.js';
 
 export default function App() {
   return (
@@ -30,11 +31,10 @@ export default function App() {
           </p>
         </div>
 
-        <div className="rounded-lg border border-dashed border-zinc-700 bg-zinc-900/40 p-3">
+        <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
           <p className="text-xs font-medium text-zinc-300">Account Connections</p>
-          <p className="mt-1 text-xs text-zinc-500">
-            Twitch and Kick account linking settings will be available in a future update.
-          </p>
+          <TwitchConnectionCard />
+          <p className="mt-2 text-[11px] text-zinc-500">Kick account linking will be added next.</p>
         </div>
       </section>
     </main>

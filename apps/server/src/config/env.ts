@@ -18,6 +18,19 @@ const envSchema = z.object({
         .map((origin) => origin.trim())
         .filter(Boolean),
     ),
+  TWITCH_CLIENT_ID: z.string().optional(),
+  TWITCH_CLIENT_SECRET: z.string().optional(),
+  TWITCH_REDIRECT_URI: z.string().url().default('http://localhost:3001/api/auth/twitch/callback'),
+  TWITCH_SCOPES: z
+    .string()
+    .default('user:read:follows')
+    .transform((value) =>
+      value
+        .split(/\s+/)
+        .map((scope) => scope.trim())
+        .filter(Boolean),
+    ),
+  TOKEN_ENCRYPTION_KEY: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
