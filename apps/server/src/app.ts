@@ -1,7 +1,11 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { env } from './config/env.js';
 import { authRoutes } from './modules/auth/index.js';
-import { followingRoutes, kickFollowingRoutes } from './modules/following/index.js';
+import {
+  followingRoutes,
+  kickFollowingRoutes,
+  kickUserRoutes,
+} from './modules/following/index.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import { registerCors } from './plugins/cors.js';
 import { registerErrorHandler } from './plugins/error-handler.js';
@@ -19,6 +23,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(authRoutes, { prefix: '/api/auth' });
   await app.register(followingRoutes, { prefix: '/api/following' });
   await app.register(kickFollowingRoutes, { prefix: '/api/following' });
+  await app.register(kickUserRoutes, { prefix: '/api/following' });
 
   return app;
 }

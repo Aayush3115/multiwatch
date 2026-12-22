@@ -1,4 +1,5 @@
 import type {
+  AddKickChannelRequest,
   ApiErrorCode,
   ApiErrorDetail,
   ApiResponse,
@@ -9,6 +10,7 @@ import type {
   OAuthStartResponse,
   PaginatedResult,
   PaginationQuery,
+  SavedKickChannel,
   StreamerProfile,
   TwitchUserProfile,
 } from '@multiwatch/shared';
@@ -185,6 +187,29 @@ export function createApiClient(options: ApiClientOptions = {}) {
         `/api/following/kick/live${query ? `?${query}` : ''}`,
       );
     },
+
+    getSavedKickChannels: (userId: string, options?: { refresh?: boolean }) => {
+      const query = options?.refresh ? '?refresh=true' : '';
+      return request<{ items: SavedKickChannel[] }>(`/api/following/kick/saved${query}`, {
+        headers: { 'x-user-id': userId },
+      });
+    },
+
+    addSavedKickChannel: (userId: string, payload: AddKickChannelRequest) =>
+      request<SavedKickChannel>('/api/following/kick/saved', {
+        method: 'POST',
+        headers: { 'x-user-id': userId },
+        body: JSON.stringify(payload),
+      }),
+
+    removeSavedKickChannel: (userId: string, id: string) =>
+      request<{ removed: true; id: string }>(
+        `/api/following/kick/saved/${encodeURIComponent(id)}`,
+        {
+          method: 'DELETE',
+          headers: { 'x-user-id': userId },
+        },
+      ),
   };
 }
 

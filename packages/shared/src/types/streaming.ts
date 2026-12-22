@@ -44,3 +44,21 @@ export interface PaginationQuery {
   cursor?: string;
   refresh?: boolean;
 }
+
+export interface SavedKickChannel {
+  id: string;
+  userId: string;
+  streamerId: string | null;
+  kickUsername: string;
+  notes: string | null;
+  profile: StreamerProfile | null;
+  isLive: boolean;
+  liveStream: LiveStream | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AddKickChannelRequest {
+  slug: string;
+  notes?: string;
+}

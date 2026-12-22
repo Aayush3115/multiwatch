@@ -50,3 +50,25 @@ export const paginationQuerySchema = z.object({
     .transform((value) => value === 'true' || value === '1')
     .optional(),
 });
+
+export const addKickChannelSchema = z.object({
+  slug: z
+    .string()
+    .trim()
+    .min(1, 'Kick channel username is required.')
+    .max(64, 'Kick channel username is too long.'),
+  notes: z.string().trim().max(200).optional(),
+});
+
+export const savedKickChannelSchema = z.object({
+  id: z.string().uuid(),
+  userId: z.string().uuid(),
+  streamerId: z.string().uuid().nullable(),
+  kickUsername: z.string().min(1),
+  notes: z.string().nullable(),
+  profile: streamerProfileSchema.nullable(),
+  isLive: z.boolean(),
+  liveStream: liveStreamSchema.nullable(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
