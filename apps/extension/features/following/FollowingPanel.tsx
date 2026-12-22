@@ -1,13 +1,57 @@
-import type { FollowedChannel, LiveStream } from '@multiwatch/shared';
-import { useCallback, useEffect, useState } from 'react';
+import type { LiveStream, SavedKickChannel } from '@multiwatch/shared';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PlatformBadge } from '../../components/index.js';
 import { ApiClientError, apiClient } from '../../services/api/index.js';
 import { storage } from '../../services/storage/index.js';
-import { LiveStreamCard } from './LiveStreamCard.js';
+import { UnifiedStreamCard } from './UnifiedStreamCard.js';
+import {
+  filterUnifiedItems,
+  kickChannelToUnifiedItem,
+  sortUnifiedItems,
+  twitchStreamToUnifiedItem,
+  type FollowingSortOption,
+  type PlatformFilter,
+} from './utils.js';
 
 const LIVE_PAGE_LIMIT = 12;
 const CHANNELS_PAGE_LIMIT = 20;
 const USER_ID_STORAGE_KEY = 'crosslive.userId';
+
+interface TwitchState {
+  streams: LiveStream[];
+  totalFollowed: number | null;
+  cursor: string | null;
+  hasMore: boolean;
+  loading: boolean;
+  refreshing: boolean;
+  loadingMore: boolean;
+  error: string | null;
+}
+
+interface KickState {
+  channels: SavedKickChannel[];
+  loading: boolean;
+  refreshing: boolean;
+  error: string | null;
+}
+
+const INITIAL_TWITCH_STATE: TwitchState = {
+  streams: [],
+  totalFollowed: null,
+  cursor: null,
+  hasMore: false,
+  loading: false,
+  refreshing: false,
+  loadingMore: false,
+  error: null,
+};
+
+const INITIAL_KICK_STATE: KickState = {
+  channels: [],
+  loading: false,
+  refreshing: false,
+  error: null,
+};
 
 function mergeStreamsById(existing: LiveStream[], incoming: LiveStream[]): LiveStream[] {
   const seen = new Set(existing.map((item) => item.id));
@@ -21,10 +65,10 @@ function mergeStreamsById(existing: LiveStream[], incoming: LiveStream[]): LiveS
   return merged;
 }
 
-function StreamGridSkeleton() {
+function StreamGridSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {Array.from({ length: 4 }).map((_, index) => (
+      {Array.from({ length: count }).map((_, index) => (
         <div
           key={index}
           className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/70"
@@ -44,30 +88,30 @@ function StreamGridSkeleton() {
   );
 }
 
+const FILTER_OPTIONS: Array<{ value: PlatformFilter; label: string }> = [
+  { value: 'all', label: 'All' },
+  { value: 'twitch', label: 'Twitch' },
+  { value: 'kick', label: 'Kick' },
+];
+
 export function FollowingPanel() {
   const [userId, setUserId] = useState<string | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
 
-  const [streams, setStreams] = useState<LiveStream[]>([]);
-  const [channels, setChannels] = useState<FollowedChannel[]>([]);
-  const [totalFollowed, setTotalFollowed] = useState<number | null>(null);
+  const [twitch, setTwitch] = useState<TwitchState>(INITIAL_TWITCH_STATE);
+  const [kick, setKick] = useState<KickState>(INITIAL_KICK_STATE);
 
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState(false);
-
-  const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [platformFilter, setPlatformFilter] = useState<PlatformFilter>('all');
+  const [sortBy, setSortBy] = useState<FollowingSortOption>('live');
   const [collapsed, setCollapsed] = useState(false);
 
-  const fetchInitialData = useCallback(async (targetUserId: string, refresh = false) => {
-    if (refresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError(null);
+  const fetchTwitch = useCallback(async (targetUserId: string, refresh = false) => {
+    setTwitch((prev) => ({
+      ...prev,
+      loading: !refresh && prev.streams.length === 0,
+      refreshing: refresh || prev.streams.length > 0,
+      error: null,
+    }));
 
     try {
       const [liveResult, channelsResult] = await Promise.all([
@@ -81,55 +125,95 @@ export function FollowingPanel() {
         }),
       ]);
 
-      setStreams(liveResult.items);
-      setCursor(liveResult.pagination.cursor);
-      setHasMore(liveResult.pagination.hasMore);
-
-      setChannels(channelsResult.items);
-      setTotalFollowed(channelsResult.pagination.total ?? channelsResult.items.length);
+      setTwitch({
+        streams: liveResult.items,
+        totalFollowed: channelsResult.pagination.total ?? channelsResult.items.length,
+        cursor: liveResult.pagination.cursor,
+        hasMore: liveResult.pagination.hasMore,
+        loading: false,
+        refreshing: false,
+        loadingMore: false,
+        error: null,
+      });
     } catch (err) {
-      if (err instanceof ApiClientError && (err.status === 401 || err.status === 404)) {
-        setError(
-          err.status === 401
-            ? 'Your Twitch session expired. Reconnect in the CrossLive popup.'
-            : 'No Twitch account connected. Connect your account in the CrossLive popup.',
-        );
-      } else {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load followed Twitch streams from CrossLive.',
-        );
-      }
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+      const message =
+        err instanceof ApiClientError && err.status === 401
+          ? 'Twitch session expired. Reconnect in the CrossLive popup.'
+          : err instanceof ApiClientError && err.status === 404
+            ? 'No Twitch account connected. Connect in the CrossLive popup.'
+            : err instanceof Error
+              ? err.message
+              : 'Unable to load Twitch live streams.';
+
+      setTwitch((prev) => ({
+        ...prev,
+        loading: false,
+        refreshing: false,
+        loadingMore: false,
+        error: message,
+      }));
     }
   }, []);
 
-  const handleLoadMore = useCallback(async () => {
-    if (!userId || !cursor || loadingMore) return;
+  const fetchKick = useCallback(async (targetUserId: string, refresh = false) => {
+    setKick((prev) => ({
+      ...prev,
+      loading: !refresh && prev.channels.length === 0,
+      refreshing: refresh || prev.channels.length > 0,
+      error: null,
+    }));
 
-    setLoadingMore(true);
-    setError(null);
+    try {
+      const result = await apiClient.getSavedKickChannels(targetUserId, { refresh });
+      setKick({
+        channels: result.items,
+        loading: false,
+        refreshing: false,
+        error: null,
+      });
+    } catch (err) {
+      setKick((prev) => ({
+        ...prev,
+        loading: false,
+        refreshing: false,
+        error: err instanceof Error ? err.message : 'Unable to load saved Kick channels.',
+      }));
+    }
+  }, []);
+
+  const refreshAll = useCallback(
+    async (targetUserId: string) => {
+      await Promise.all([fetchTwitch(targetUserId, true), fetchKick(targetUserId, true)]);
+    },
+    [fetchTwitch, fetchKick],
+  );
+
+  const handleLoadMoreTwitch = useCallback(async () => {
+    if (!userId || !twitch.cursor || twitch.loadingMore) return;
+
+    setTwitch((prev) => ({ ...prev, loadingMore: true, error: null }));
 
     try {
       const nextPage = await apiClient.getLiveFollowedTwitchStreams(userId, {
         limit: LIVE_PAGE_LIMIT,
-        cursor,
+        cursor: twitch.cursor,
       });
 
-      setStreams((prev) => mergeStreamsById(prev, nextPage.items));
-      setCursor(nextPage.pagination.cursor);
-      setHasMore(nextPage.pagination.hasMore);
+      setTwitch((prev) => ({
+        ...prev,
+        streams: mergeStreamsById(prev.streams, nextPage.items),
+        cursor: nextPage.pagination.cursor,
+        hasMore: nextPage.pagination.hasMore,
+        loadingMore: false,
+      }));
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Unable to load more live streams. Please try again.',
-      );
-    } finally {
-      setLoadingMore(false);
+      setTwitch((prev) => ({
+        ...prev,
+        loadingMore: false,
+        error: err instanceof Error ? err.message : 'Unable to load more Twitch streams.',
+      }));
     }
-  }, [userId, cursor, loadingMore]);
+  }, [userId, twitch.cursor, twitch.loadingMore]);
 
   useEffect(() => {
     let active = true;
@@ -175,38 +259,72 @@ export function FollowingPanel() {
     if (!authChecked) return;
 
     if (!userId) {
-      setStreams([]);
-      setChannels([]);
-      setTotalFollowed(null);
-      setCursor(null);
-      setHasMore(false);
-      setError(null);
+      setTwitch(INITIAL_TWITCH_STATE);
+      setKick(INITIAL_KICK_STATE);
       return;
     }
 
-    void fetchInitialData(userId, false);
-  }, [authChecked, userId, fetchInitialData]);
+    void fetchTwitch(userId, false);
+    void fetchKick(userId, false);
+  }, [authChecked, userId, fetchTwitch, fetchKick]);
+
+  const allItems = useMemo(() => {
+    const twitchItems = twitch.streams.map(twitchStreamToUnifiedItem);
+    const kickItems = kick.channels.map(kickChannelToUnifiedItem);
+    return [...twitchItems, ...kickItems];
+  }, [twitch.streams, kick.channels]);
+
+  const visibleItems = useMemo(
+    () => sortUnifiedItems(filterUnifiedItems(allItems, platformFilter), sortBy),
+    [allItems, platformFilter, sortBy],
+  );
+
+  const counts = useMemo(
+    () => ({
+      all: allItems.length,
+      twitch: twitch.streams.length,
+      kick: kick.channels.length,
+      live: allItems.filter((item) => item.isLive).length,
+    }),
+    [allItems, twitch.streams.length, kick.channels.length],
+  );
+
+  const isAnyRefreshing = twitch.refreshing || kick.refreshing;
+  const isInitialLoading =
+    (platformFilter === 'all' && twitch.loading && kick.loading && allItems.length === 0) ||
+    (platformFilter === 'twitch' && twitch.loading && twitch.streams.length === 0) ||
+    (platformFilter === 'kick' && kick.loading && kick.channels.length === 0);
 
   if (!authChecked) {
     return null;
   }
 
-  const followedCount = totalFollowed ?? channels.length;
+  const showTwitchError = Boolean(twitch.error) && platformFilter !== 'kick';
+  const showKickError = Boolean(kick.error) && platformFilter !== 'twitch';
+
+  const emptyMessage =
+    platformFilter === 'twitch'
+      ? 'None of your followed Twitch channels are live right now.'
+      : platformFilter === 'kick'
+        ? 'No Kick channels saved yet. Add Kick channels from the CrossLive popup.'
+        : 'No live Twitch streams or saved Kick channels to display yet.';
 
   return (
     <section
-      aria-label="CrossLive Followed Streams"
+      aria-label="CrossLive Unified Following"
       className="mx-4 mt-4 mb-2 rounded-xl border border-zinc-800 bg-[#18181b]/95 p-4 text-zinc-100 shadow-sm sm:mx-6"
     >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-bold tracking-tight text-white">CrossLive</h2>
           <PlatformBadge platform="twitch" />
-          {userId && !loading && (
+          <PlatformBadge platform="kick" />
+          {userId && (
             <span className="text-xs text-zinc-400">
-              {streams.length} live
-              {followedCount > 0 ? ` · ${followedCount} following` : ''}
+              {counts.live} live
+              {twitch.totalFollowed !== null ? ` · ${twitch.totalFollowed} Twitch` : ''}
+              {kick.channels.length > 0 ? ` · ${kick.channels.length} Kick` : ''}
             </span>
           )}
         </div>
@@ -215,11 +333,11 @@ export function FollowingPanel() {
           {userId && (
             <button
               type="button"
-              onClick={() => void fetchInitialData(userId, true)}
-              disabled={loading || refreshing}
+              onClick={() => void refreshAll(userId)}
+              disabled={isAnyRefreshing}
               className="rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700 disabled:opacity-50"
             >
-              {refreshing ? 'Refreshing…' : 'Refresh'}
+              {isAnyRefreshing ? 'Refreshing…' : 'Refresh'}
             </button>
           )}
           <button
@@ -232,72 +350,120 @@ export function FollowingPanel() {
         </div>
       </div>
 
+      {/* Controls: Filters & Sort */}
+      {!collapsed && userId && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900/70 p-0.5">
+            {FILTER_OPTIONS.map((option) => {
+              const active = platformFilter === option.value;
+              const count = counts[option.value];
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setPlatformFilter(option.value)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                    active
+                      ? option.value === 'twitch'
+                        ? 'bg-purple-600 text-white'
+                        : option.value === 'kick'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-zinc-700 text-white'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {option.label}
+                  <span className="ml-1.5 text-[10px] opacity-80">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <label className="flex items-center gap-1.5 text-xs text-zinc-400">
+            <span>Sort:</span>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as FollowingSortOption)}
+              className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-200 focus:border-purple-500 focus:outline-none"
+            >
+              <option value="live">Live status</option>
+              <option value="viewers">Viewer count</option>
+              <option value="platform">Platform</option>
+            </select>
+          </label>
+        </div>
+      )}
+
       {/* Body */}
       {!collapsed && (
-        <div className="mt-3">
+        <div className="mt-3 space-y-2.5">
           {!userId ? (
             <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-4 py-3 text-xs text-zinc-300">
-              Connect your Twitch account in the CrossLive extension popup to see your live followed
-              streamers here.
-            </div>
-          ) : loading ? (
-            <StreamGridSkeleton />
-          ) : error && streams.length === 0 ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-200">
-              <p>{error}</p>
-              <button
-                type="button"
-                onClick={() => void fetchInitialData(userId, true)}
-                className="rounded-md border border-red-400/40 bg-red-500/20 px-2.5 py-1 font-medium text-red-100 transition hover:bg-red-500/30"
-              >
-                Retry
-              </button>
-            </div>
-          ) : streams.length === 0 ? (
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-4 py-5 text-center">
-              <p className="text-sm font-medium text-zinc-200">
-                None of your followed Twitch channels are live right now.
-              </p>
-              <p className="mt-1 text-xs text-zinc-400">
-                {followedCount > 0
-                  ? `Checking ${followedCount} followed channel${followedCount === 1 ? '' : 's'}.`
-                  : 'Check back later or click Refresh to update.'}
-              </p>
+              Connect your Twitch account in the CrossLive extension popup to view your unified
+              Twitch &amp; Kick following feed.
             </div>
           ) : (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {streams.map((stream) => (
-                  <LiveStreamCard key={stream.id} stream={stream} />
-                ))}
-              </div>
-
-              {error && (
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200">
-                  <span>{error}</span>
+            <>
+              {/* Independent per-platform error banners */}
+              {showTwitchError && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 py-2 text-xs text-purple-200">
+                  <span>Twitch: {twitch.error}</span>
                   <button
                     type="button"
-                    onClick={() => void handleLoadMore()}
-                    className="rounded border border-red-400/40 px-2 py-0.5 font-medium text-red-100 hover:bg-red-500/20"
+                    onClick={() => void fetchTwitch(userId, true)}
+                    className="rounded border border-purple-400/40 px-2 py-0.5 font-medium text-purple-100 hover:bg-purple-500/20"
                   >
                     Retry
                   </button>
                 </div>
               )}
 
-              {hasMore && (
-                <div className="flex justify-center pt-1">
+              {showKickError && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                  <span>Kick: {kick.error}</span>
                   <button
                     type="button"
-                    onClick={() => void handleLoadMore()}
-                    disabled={loadingMore}
-                    className="rounded-md border border-zinc-700 bg-zinc-800 px-4 py-1.5 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-700 disabled:opacity-50"
+                    onClick={() => void fetchKick(userId, true)}
+                    className="rounded border border-emerald-400/40 px-2 py-0.5 font-medium text-emerald-100 hover:bg-emerald-500/20"
                   >
-                    {loadingMore ? 'Loading more…' : 'Load more'}
+                    Retry
                   </button>
                 </div>
               )}
-            </div>
+
+              {/* Content area */}
+              {isInitialLoading ? (
+                <StreamGridSkeleton />
+              ) : visibleItems.length === 0 ? (
+                <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-4 py-5 text-center">
+                  <p className="text-sm font-medium text-zinc-200">{emptyMessage}</p>
+                  <p className="mt-1 text-xs text-zinc-400">
+                    Click Refresh to check for updates.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    {visibleItems.map((item) => (
+                      <UnifiedStreamCard key={item.key} item={item} />
+                    ))}
+                  </div>
+
+                  {platformFilter !== 'kick' && twitch.hasMore && (
+                    <div className="flex justify-center pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleLoadMoreTwitch()}
+                        disabled={twitch.loadingMore}
+                        className="rounded-md border border-zinc-700 bg-zinc-800 px-4 py-1.5 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-700 disabled:opacity-50"
+                      >
+                        {twitch.loadingMore ? 'Loading more Twitch…' : 'Load more Twitch streams'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

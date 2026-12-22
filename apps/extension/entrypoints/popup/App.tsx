@@ -1,5 +1,4 @@
 import { PlatformBadge } from '../../components/PlatformBadge.js';
-import { TwitchConnectionCard } from '../../features/auth/index.js';
 import { KickChannelsSection } from '../../features/following/index.js';
 
 export default function App() {
@@ -14,7 +13,7 @@ export default function App() {
         </div>
         <div>
           <h1 className="text-base font-semibold leading-tight tracking-tight">CrossLive</h1>
-          <p className="text-xs text-zinc-400">Twitch &amp; Kick Unified Viewing</p>
+          <p className="text-xs text-zinc-400">Kick Channels in Twitch Sidebar</p>
         </div>
       </header>
 
@@ -22,11 +21,6 @@ export default function App() {
         <div className="flex items-center gap-2">
           <PlatformBadge platform="twitch" />
           <PlatformBadge platform="kick" />
-        </div>
-
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
-          <p className="text-xs font-medium text-zinc-300">Account Connections</p>
-          <TwitchConnectionCard />
         </div>
 
         <KickChannelsSection />
