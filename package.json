@@ -1,0 +1,37 @@
+{
+  "name": "multiwatch",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:extension": "npm run dev --workspace=@multiwatch/extension",
+    "dev:server": "npm run dev --workspace=@multiwatch/server",
+    "build": "npm run build --workspace=@multiwatch/shared && npm run build --workspace=@multiwatch/server && npm run build --workspace=@multiwatch/extension",
+    "build:shared": "npm run build --workspace=@multiwatch/shared",
+    "build:server": "npm run build --workspace=@multiwatch/server",
+    "build:extension": "npm run build --workspace=@multiwatch/extension",
+    "zip:extension": "npm run zip --workspace=@multiwatch/extension",
+    "typecheck": "npm run typecheck --workspace=@multiwatch/shared && npm run typecheck --workspace=@multiwatch/server && npm run typecheck --workspace=@multiwatch/extension",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "npm run db:generate --workspace=@multiwatch/server",
+    "db:migrate": "npm run db:migrate --workspace=@multiwatch/server",
+    "db:push": "npm run db:push --workspace=@multiwatch/server",
+    "db:studio": "npm run db:studio --workspace=@multiwatch/server"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.19.0",
+    "eslint": "^9.19.0",
+    "eslint-config-prettier": "^10.0.1",
+    "globals": "^15.14.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.22.0"
+  }
+}

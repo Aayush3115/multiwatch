@@ -1,0 +1,19 @@
+import Fastify, { type FastifyInstance } from 'fastify';
+import { env } from './config/env.js';
+import { healthRoutes } from './modules/health/health.routes.js';
+import { registerCors } from './plugins/cors.js';
+import { registerErrorHandler } from './plugins/error-handler.js';
+import { registerWebSocket } from './plugins/websocket.js';
+
+export async function buildApp(): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: env.NODE_ENV !== 'test',
+  });
+
+  registerErrorHandler(app);
+  await registerCors(app);
+  await registerWebSocket(app);
+  await app.register(healthRoutes);
+
+  return app;
+}
