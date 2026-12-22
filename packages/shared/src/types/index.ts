@@ -1,7 +1,3 @@
-export type Platform = 'twitch' | 'kick';
-
-export interface HealthResponse {
-  status: 'ok';
-  service: string;
-  timestamp: string;
-}
+export * from './api.js';
+export * from './health.js';
+export * from './platform.js';

@@ -2,22 +2,96 @@
 
 A Chrome browser extension and backend service that integrates **Twitch** and **Kick** into one unified viewing experience inside Twitch.
 
-> **Status:** Session 1 — Project initialization and development environment setup. Product features (Unified Following, Unified Chat, OAuth, and database models) are not implemented yet.
+> **Status:** Architecture foundation complete. Product features (Unified Following, Unified Chat, OAuth, and database models) are scaffolded as empty feature modules and not implemented yet.
 
 ## Monorepo Structure
 
 ```text
 multiwatch/
 ├── apps/
-│   ├── extension/     # WXT + React + TypeScript + Tailwind CSS (Manifest V3)
-│   └── server/        # Fastify + TypeScript + WebSockets + Drizzle ORM (PostgreSQL)
+│   ├── extension/                 # WXT + React + TypeScript + Tailwind CSS (Manifest V3)
+│   │   ├── components/            # Shared UI components (PlatformBadge, barrel export)
+│   │   ├── config/                # Typed environment access (env.ts)
+│   │   ├── entrypoints/           # background.ts, content.tsx, popup/
+│   │   ├── features/              # Feature-based modules
+│   │   │   ├── auth/              # Account connection UI & state (stub)
+│   │   │   ├── chat/              # Unified chat panel (stub)
+│   │   │   ├── following/         # Unified following feed (stub)
+│   │   │   └── matching/          # Streamer matching & linking (stub)
+│   │   ├── services/
+│   │   │   ├── api/               # Typed REST client (ApiClientError, apiClient)
+│   │   │   ├── storage/           # Browser storage wrapper (stub)
+│   │   │   └── ws/                # WebSocket URL / client helpers
+│   │   ├── public/
+│   │   └── wxt.config.ts
+│   │
+│   └── server/                    # Fastify + TypeScript + WebSockets + Drizzle ORM
+│       ├── src/
+│       │   ├── config/            # Zod-validated environment variables
+│       │   ├── db/
+│       │   │   ├── index.ts       # Pool & Drizzle db instance
+│       │   │   └── schema/        # Table definitions barrel (index.ts)
+│       │   ├── modules/           # Feature-based backend modules
+│       │   │   ├── auth/          # OAuth & account linking (stub)
+│       │   │   ├── chat/          # Unified chat relay (stub)
+│       │   │   ├── following/     # Following aggregation (stub)
+│       │   │   ├── health/        # GET /health endpoint
+│       │   │   └── streamers/     # Streamer matching (stub)
+│       │   ├── plugins/           # CORS, error-handler, WebSocket
+│       │   ├── utils/             # AppError & standardized response helpers
+│       │   ├── webhooks/          # Future platform webhook handlers
+│       │   ├── app.ts
+│       │   └── index.ts
+│       ├── drizzle/               # Generated SQL migrations
+│       └── drizzle.config.ts
+│
 ├── packages/
-│   └── shared/        # Shared TypeScript types, Zod schemas, and utilities
-├── package.json       # npm workspaces & root scripts
+│   └── shared/                    # Shared TypeScript types, Zod schemas, and utilities
+│       └── src/
+│           ├── types/             # api.ts, health.ts, platform.ts
+│           ├── schemas/           # api.ts, health.ts, platform.ts
+│           └── utils/             # platform.ts
+│
+├── package.json                   # npm workspaces & root scripts
 ├── tsconfig.base.json
 ├── eslint.config.mjs
 └── .prettierrc
 ```
+
+## Standardized API Responses
+
+All REST endpoints return a consistent envelope defined in `@multiwatch/shared`:
+
+**Success:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "status": "ok",
+    "service": "multiwatch-server",
+    "environment": "development"
+  },
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+**Error:**
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "NOT_FOUND",
+    "message": "Route GET /unknown not found"
+  },
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+Supported error codes: `VALIDATION_ERROR`, `NOT_FOUND`, `UNAUTHORIZED`, `FORBIDDEN`, `CONFLICT`, `INTERNAL_ERROR`.
+
+The backend provides `AppError`, `sendSuccess()`, and `sendError()` in `apps/server/src/utils/http.ts`, and the extension consumes these envelopes via `apiClient` in `apps/extension/services/api/`.
 
 ## Prerequisites
 
@@ -76,7 +150,7 @@ cp apps/extension/.env.example apps/extension/.env
 # Start the Fastify backend in watch mode (http://localhost:3001)
 npm run dev:server
 
-# Start the WXT extension in development mode
+# Start the WXT extension in development mode (auto-opens Chrome)
 npm run dev:extension
 ```
 
@@ -86,16 +160,6 @@ With the server running:
 
 ```bash
 curl http://localhost:3001/health
-```
-
-Expected response:
-
-```json
-{
-  "status": "ok",
-  "service": "multiwatch-server",
-  "timestamp": "2026-01-01T00:00:00.000Z"
-}
 ```
 
 ### Build & package
@@ -127,13 +191,13 @@ npm run format:check
 
 ### Database (Drizzle ORM + PostgreSQL)
 
-Ensure PostgreSQL is running and `DATABASE_URL` is configured in `apps/server/.env`:
+Add table definition files under `apps/server/src/db/schema/` and re-export them from `apps/server/src/db/schema/index.ts`. Drizzle Kit is configured to read that barrel file.
 
 ```bash
-npm run db:generate   # Generate SQL migrations from schema
+npm run db:generate   # Generate SQL migrations from schema/
 npm run db:migrate    # Apply pending migrations
 npm run db:push       # Push schema changes directly (dev)
 npm run db:studio     # Open Drizzle Studio
 ```
 
-No product database models are defined yet (`apps/server/src/db/schema.ts` is intentionally empty).
+No product database models are defined yet.
