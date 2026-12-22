@@ -30,6 +30,10 @@ const envSchema = z.object({
         .map((scope) => scope.trim())
         .filter(Boolean),
     ),
+  KICK_CLIENT_ID: z.string().optional(),
+  KICK_CLIENT_SECRET: z.string().optional(),
+  KICK_API_BASE_URL: z.string().url().default('https://api.kick.com/public/v1'),
+  KICK_AUTH_URL: z.string().url().default('https://id.kick.com/oauth/token'),
   TOKEN_ENCRYPTION_KEY: z.string().optional(),
 });
 

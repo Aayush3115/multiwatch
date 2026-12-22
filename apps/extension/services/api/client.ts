@@ -9,6 +9,7 @@ import type {
   OAuthStartResponse,
   PaginatedResult,
   PaginationQuery,
+  StreamerProfile,
   TwitchUserProfile,
 } from '@multiwatch/shared';
 import { extensionEnv } from '../../config/env.js';
@@ -140,6 +141,50 @@ export function createApiClient(options: ApiClientOptions = {}) {
           headers: { 'x-user-id': userId },
         },
       ),
+
+    getKickChannel: (slug: string, options?: { refresh?: boolean }) => {
+      const query = options?.refresh ? '?refresh=true' : '';
+      return request<StreamerProfile>(
+        `/api/following/kick/channels/${encodeURIComponent(slug)}${query}`,
+      );
+    },
+
+    getKickChannels: (slugs: string[], options?: { refresh?: boolean }) => {
+      const params = new URLSearchParams({ slugs: slugs.join(',') });
+      if (options?.refresh) {
+        params.set('refresh', 'true');
+      }
+      return request<{ items: StreamerProfile[] }>(
+        `/api/following/kick/channels?${params.toString()}`,
+      );
+    },
+
+    getKickLiveStream: (slug: string, options?: { refresh?: boolean }) => {
+      const query = options?.refresh ? '?refresh=true' : '';
+      return request<{ isLive: boolean; stream: LiveStream | null }>(
+        `/api/following/kick/live/${encodeURIComponent(slug)}${query}`,
+      );
+    },
+
+    getKickLiveStreams: (options?: PaginationQuery & { slugs?: string[] }) => {
+      const params = new URLSearchParams();
+      if (options?.slugs && options.slugs.length > 0) {
+        params.set('slugs', options.slugs.join(','));
+      }
+      if (options?.limit !== undefined) {
+        params.set('limit', String(options.limit));
+      }
+      if (options?.cursor) {
+        params.set('cursor', options.cursor);
+      }
+      if (options?.refresh) {
+        params.set('refresh', 'true');
+      }
+      const query = params.toString();
+      return request<PaginatedResult<LiveStream>>(
+        `/api/following/kick/live${query ? `?${query}` : ''}`,
+      );
+    },
   };
 }
 
