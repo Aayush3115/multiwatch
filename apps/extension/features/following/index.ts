@@ -1,2 +1,3 @@
-// Future feature: Unified live following integration inside Twitch's Following page.
-export {};
+export { FollowingPanel } from './FollowingPanel.js';
+export { LiveStreamCard } from './LiveStreamCard.js';
+export { findFollowingMountAnchor, formatViewerCount, isTwitchFollowingPage } from './utils.js';

@@ -25,6 +25,8 @@ import {
   hasPendingOAuthState,
   recordCompletedOAuthSession,
 } from '../../utils/oauth-state.js';
+import { getRequestUserId } from '../../utils/request.js';
+import { invalidateUserFollowingCache } from '../following/index.js';
 
 const startQuerySchema = z.object({
   userId: z.string().uuid().optional(),
@@ -34,8 +36,6 @@ const callbackQuerySchema = z.object({
   code: z.string().min(1),
   state: z.string().min(1),
 });
-
-const userIdSchema = z.string().uuid();
 
 function toAccountSummary(account: ConnectedAccount): ConnectedAccountSummary {
   return {
@@ -49,23 +49,6 @@ function toAccountSummary(account: ConnectedAccount): ConnectedAccountSummary {
     scopes: account.scopes ?? [],
     tokenExpiresAt: account.tokenExpiresAt ? account.tokenExpiresAt.toISOString() : null,
   };
-}
-
-function getRequestUserId(headers: Record<string, unknown>, query: unknown): string {
-  const headerValue = headers['x-user-id'];
-  const queryUserId =
-    query && typeof query === 'object' && 'userId' in query
-      ? (query as { userId?: unknown }).userId
-      : undefined;
-
-  const raw = typeof headerValue === 'string' ? headerValue : queryUserId;
-  const parsed = userIdSchema.safeParse(raw);
-
-  if (!parsed.success) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'A valid userId (UUID) is required.');
-  }
-
-  return parsed.data;
 }
 
 export async function twitchAuthRoutes(app: FastifyInstance): Promise<void> {
@@ -325,6 +308,7 @@ export async function twitchAuthRoutes(app: FastifyInstance): Promise<void> {
     }
 
     await db.delete(connectedAccounts).where(eq(connectedAccounts.id, account.id));
+    invalidateUserFollowingCache(userId);
 
     return sendSuccess(reply, {
       disconnected: true,

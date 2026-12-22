@@ -3,8 +3,12 @@ import type {
   ApiErrorDetail,
   ApiResponse,
   ConnectedAccountSummary,
+  FollowedChannel,
   HealthData,
+  LiveStream,
   OAuthStartResponse,
+  PaginatedResult,
+  PaginationQuery,
   TwitchUserProfile,
 } from '@multiwatch/shared';
 import { extensionEnv } from '../../config/env.js';
@@ -41,6 +45,21 @@ export interface ApiClientOptions {
   timeoutMs?: number;
 }
 
+function buildPaginationQueryString(options: PaginationQuery = {}): string {
+  const params = new URLSearchParams();
+  if (options.limit !== undefined) {
+    params.set('limit', String(options.limit));
+  }
+  if (options.cursor) {
+    params.set('cursor', options.cursor);
+  }
+  if (options.refresh) {
+    params.set('refresh', 'true');
+  }
+  const query = params.toString();
+  return query ? `?${query}` : '';
+}
+
 export function createApiClient(options: ApiClientOptions = {}) {
   const baseUrl = (options.baseUrl ?? extensionEnv.apiUrl).replace(/\/+$/, '');
   const timeoutMs = options.timeoutMs ?? 10_000;
@@ -50,12 +69,14 @@ export function createApiClient(options: ApiClientOptions = {}) {
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
+      const headers = new Headers(init.headers);
+      if (init.body !== undefined && !headers.has('Content-Type')) {
+        headers.set('Content-Type', 'application/json');
+      }
+
       const response = await fetch(`${baseUrl}${path}`, {
         ...init,
-        headers: {
-          'Content-Type': 'application/json',
-          ...init.headers,
-        },
+        headers,
         signal: init.signal ?? controller.signal,
       });
 
@@ -103,6 +124,22 @@ export function createApiClient(options: ApiClientOptions = {}) {
         method: 'DELETE',
         headers: { 'x-user-id': userId },
       }),
+
+    getFollowedTwitchChannels: (userId: string, options?: PaginationQuery) =>
+      request<PaginatedResult<FollowedChannel>>(
+        `/api/following/twitch/channels${buildPaginationQueryString(options)}`,
+        {
+          headers: { 'x-user-id': userId },
+        },
+      ),
+
+    getLiveFollowedTwitchStreams: (userId: string, options?: PaginationQuery) =>
+      request<PaginatedResult<LiveStream>>(
+        `/api/following/twitch/live${buildPaginationQueryString(options)}`,
+        {
+          headers: { 'x-user-id': userId },
+        },
+      ),
   };
 }
 

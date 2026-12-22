@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { env } from './config/env.js';
 import { authRoutes } from './modules/auth/index.js';
+import { followingRoutes } from './modules/following/index.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import { registerCors } from './plugins/cors.js';
 import { registerErrorHandler } from './plugins/error-handler.js';
@@ -16,6 +17,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await registerWebSocket(app);
   await app.register(healthRoutes);
   await app.register(authRoutes, { prefix: '/api/auth' });
+  await app.register(followingRoutes, { prefix: '/api/following' });
 
   return app;
 }

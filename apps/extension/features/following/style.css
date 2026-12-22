@@ -1,0 +1,15 @@
+@import 'tailwindcss';
+
+:host {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font-family:
+    Inter,
+    Roobert,
+    'Helvetica Neue',
+    Helvetica,
+    Arial,
+    sans-serif;
+  color: #f4f4f5;
+}

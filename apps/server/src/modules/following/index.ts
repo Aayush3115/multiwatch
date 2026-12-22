@@ -1,2 +1,1 @@
-// Future module: Unified live following aggregation across Twitch and Kick.
-export {};
+export { followingRoutes, invalidateUserFollowingCache } from './following.routes.js';
