@@ -3,6 +3,7 @@ import { apiClient } from '../../services/api/index.js';
 import { storage } from '../../services/storage/index.js';
 import {
   findFollowedChannelsSection,
+  findTwitchSidebarMountTarget,
   formatViewerCount,
   getTwitchFollowedRows,
   isFollowedSectionExpanded,
@@ -13,6 +14,7 @@ const KICK_CHANNELS_STORAGE_KEY = 'crosslive.kickChannels';
 const KICK_UPDATED_STORAGE_KEY = 'crosslive.kickChannelsUpdatedAt';
 const STYLE_ELEMENT_ID = 'crosslive-kick-sidebar-styles';
 const ROW_ATTR = 'data-crosslive-kick-row';
+const SECTION_ATTR = 'data-crosslive-kick-section';
 const AUTO_REFRESH_INTERVAL_MS = 60_000;
 const DOM_SYNC_INTERVAL_MS = 1_500;
 const KICK_ICON_PATH =
@@ -145,6 +147,31 @@ function ensureStylesInjected(): void {
       background-color: #eb0400;
       flex-shrink: 0;
     }
+    [${SECTION_ATTR}] {
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      margin-top: 6px;
+      padding-top: 5px;
+    }
+    [${SECTION_ATTR}] .cl-section-heading {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 10px;
+      color: #adadb8;
+      font: 600 11px Inter, Roobert, "Helvetica Neue", Helvetica, Arial, sans-serif;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    [${SECTION_ATTR}][data-collapsed="true"] .cl-section-heading {
+      justify-content: center;
+      padding-right: 0;
+      padding-left: 0;
+    }
+    [${SECTION_ATTR}] .cl-section-heading-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   `;
 
   document.head.appendChild(style);
@@ -255,9 +282,66 @@ function createKickRowElement(item: SidebarKickEntry, collapsed: boolean): HTMLA
 }
 
 function clearInjectedRows(): void {
+  const sections = document.querySelectorAll(`[${SECTION_ATTR}]`);
+  for (const section of sections) {
+    section.remove();
+  }
+
   const existing = document.querySelectorAll(`[${ROW_ATTR}]`);
   for (const node of existing) {
     node.remove();
+  }
+}
+
+function createStandaloneKickSection(
+  entries: SidebarKickEntry[],
+  collapsed: boolean,
+): HTMLElement {
+  const section = document.createElement('section');
+  section.setAttribute(SECTION_ATTR, 'true');
+  section.setAttribute('aria-label', 'CrossLive Kick channels');
+  section.setAttribute('data-collapsed', collapsed ? 'true' : 'false');
+
+  const heading = document.createElement('div');
+  heading.className = 'cl-section-heading';
+  heading.title = 'CrossLive Kick channels';
+  heading.appendChild(createKickSvg(12));
+
+  if (!collapsed) {
+    const label = document.createElement('span');
+    label.className = 'cl-section-heading-label';
+    label.textContent = 'Kick channels';
+    heading.appendChild(label);
+  }
+
+  section.appendChild(heading);
+  for (const entry of entries) {
+    section.appendChild(createKickRowElement(entry, collapsed));
+  }
+
+  return section;
+}
+
+function mountStandaloneKickSection(
+  entries: SidebarKickEntry[],
+  mountTarget: NonNullable<ReturnType<typeof findTwitchSidebarMountTarget>>,
+): void {
+  const collapsed = isTwitchSidebarCollapsed(mountTarget.anchor);
+  const section = createStandaloneKickSection(entries, collapsed);
+
+  switch (mountTarget.append) {
+    case 'first':
+      mountTarget.anchor.prepend(section);
+      break;
+    case 'after':
+      mountTarget.anchor.after(section);
+      break;
+    case 'before':
+      mountTarget.anchor.before(section);
+      break;
+    default:
+      mountTarget.anchor.append(section);
+      break;
   }
 }
 
@@ -297,39 +381,53 @@ export function startKickSidebarSync(): () => void {
       }
 
       const followedSection = findFollowedChannelsSection();
-      if (!followedSection) {
+      const mountTarget = followedSection ? null : findTwitchSidebarMountTarget();
+      const observerTarget = followedSection ?? mountTarget?.anchor ?? null;
+      if (!observerTarget) {
         return;
       }
 
       ensureStylesInjected();
 
-      if (observedSection !== followedSection) {
+      if (observedSection !== observerTarget) {
         observer?.disconnect();
-        observedSection = followedSection;
+        observedSection = observerTarget;
         observer = new MutationObserver((mutations) => {
           const hasExternalMutation = mutations.some((m) => {
             const target = m.target;
-            if (target instanceof Element && target.closest(`[${ROW_ATTR}]`)) {
+            if (
+              target instanceof Element &&
+              (target.closest(`[${ROW_ATTR}]`) || target.closest(`[${SECTION_ATTR}]`))
+            ) {
               return false;
             }
             const addedNodes = Array.from(m.addedNodes);
             const removedNodes = Array.from(m.removedNodes);
             return [...addedNodes, ...removedNodes].some(
-              (node) => !(node instanceof Element && node.hasAttribute(ROW_ATTR)),
+              (node) =>
+                !(
+                  node instanceof Element &&
+                  (node.hasAttribute(ROW_ATTR) || node.hasAttribute(SECTION_ATTR))
+                ),
             );
           });
           if (hasExternalMutation) {
             scheduleSync();
           }
         });
-        observer.observe(followedSection, { childList: true, subtree: true });
+        observer.observe(observerTarget, { childList: true, subtree: true });
+      }
+
+      const sorted = sortKickEntries(entries);
+      if (!followedSection) {
+        mountStandaloneKickSection(sorted, mountTarget!);
+        return;
       }
 
       const expanded = isFollowedSectionExpanded(followedSection);
       const collapsed = isTwitchSidebarCollapsed(followedSection);
       const { listContainer, rows: twitchRows } = getTwitchFollowedRows(followedSection);
 
-      const sorted = sortKickEntries(entries);
       const liveKick = sorted.filter((c) => c.isLive);
       const offlineKick = expanded ? sorted.filter((c) => !c.isLive) : [];
 
@@ -518,12 +616,12 @@ export function startKickSidebarSync(): () => void {
       return;
     }
     const followedSection = findFollowedChannelsSection();
-    if (!followedSection) {
-      return;
-    }
+    const currentTarget = followedSection ?? findTwitchSidebarMountTarget()?.anchor ?? null;
     if (
-      followedSection !== observedSection ||
-      document.querySelectorAll(`[${ROW_ATTR}]`).length === 0
+      currentTarget !== observedSection ||
+      (followedSection
+        ? document.querySelectorAll(`[${ROW_ATTR}]`).length === 0
+        : document.querySelector(`[${SECTION_ATTR}]`) === null)
     ) {
       renderInterleavedRows();
     }
