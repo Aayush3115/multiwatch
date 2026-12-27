@@ -8,7 +8,8 @@ export default defineConfig({
     name: 'CrossLive',
     description: 'Unify Twitch and Kick live following and chat inside Twitch.',
     version: '0.1.0',
-    permissions: ['storage'],
+    permissions: ['storage', 'alarms', 'notifications'],
+    host_permissions: ['https://multiwatch.onrender.com/*', 'http://localhost:3001/*'],
   },
   vite: () => ({
     // Cast avoids hoisted vs WXT-bundled Vite type mismatch for @tailwindcss/vite.

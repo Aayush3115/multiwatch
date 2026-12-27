@@ -101,6 +101,16 @@ export function findTwitchSidebarMountTarget(): SidebarMountTarget | null {
     return { anchor: followedSection, append: 'after' };
   }
 
+  // Signed-out Twitch accounts don't have a Followed Channels section. Mount
+  // CrossLive beside the visible Live Channels section so Kick channels are
+  // still immediately discoverable without Twitch authentication.
+  const liveChannelsSection = document.querySelector(
+    '#side-nav [aria-label="Live Channels"], [data-a-target="live-channels-section"]',
+  );
+  if (liveChannelsSection) {
+    return { anchor: liveChannelsSection, append: 'after' };
+  }
+
   // Fallback: append inside the scrollable content of Twitch's left sidebar.
   const sideNavScrollContent =
     document.querySelector('[data-a-target="side-nav-bar"] .simplebar-content') ??

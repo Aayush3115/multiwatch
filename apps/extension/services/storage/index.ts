@@ -3,6 +3,7 @@ const KEYS = {
   pendingTwitchState: 'crosslive.pendingTwitchState',
   kickChannels: 'crosslive.kickChannels',
   kickChannelsUpdatedAt: 'crosslive.kickChannelsUpdatedAt',
+  kickLiveState: 'crosslive.kickLiveState',
 } as const;
 
 async function getItem<T>(key: string): Promise<T | null> {
@@ -40,6 +41,12 @@ export const storage = {
     return Array.isArray(value) ? value : [];
   },
   setLocalKickChannels: (slugs: string[]) => setItem(KEYS.kickChannels, slugs),
+
+  getKickLiveState: async (): Promise<Record<string, boolean> | null> => {
+    const value = await getItem<Record<string, boolean>>(KEYS.kickLiveState);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  },
+  setKickLiveState: (state: Record<string, boolean>) => setItem(KEYS.kickLiveState, state),
 
   notifyKickChannelsUpdated: () => setItem(KEYS.kickChannelsUpdatedAt, Date.now()),
 };
